@@ -224,12 +224,12 @@ async function makeSetup(settings, appOpts = {}) {
     const { homey, app, device } = await makeSetup({ device_ip: '', mqtt_topic_status: 'neo-1/#' }, { connected: true });
     await test('migrates v0.0.1 settings: prefix from old topic, then subscribes', () => {
       assert.strictEqual(device.getSetting('mqtt_prefix'), 'neo-1');
-      assert.deepStrictEqual(app.mqttClient.subs, ['neo-1/#']);
+      assert.deepStrictEqual(app.mqttClient.subs.sort(), [`${app._rpcSrc}/rpc`, 'neo-1/#'].sort());
     });
     await sleep(20);
     await test('poll goes out as MQTT RPC', () => {
       const p = app.published.find(x => x.p.method === 'Shelly.GetComponents');
-      assert.ok(p); assert.strictEqual(p.t, 'neo-1/rpc'); assert.strictEqual(p.p.src, 'neo-1/homey');
+      assert.ok(p); assert.strictEqual(p.t, 'neo-1/rpc'); assert.strictEqual(p.p.src, app._rpcSrc);
     });
     await test('status topics update capabilities', () => {
       app.onMessage('neo-1/status/boolean:200', Buffer.from('{"value":true}'));
@@ -256,7 +256,7 @@ async function makeSetup(settings, appOpts = {}) {
       await sleep(10);
       const req = app.published.filter(x => x.p.method === 'Boolean.Set').pop();
       assert.deepStrictEqual(req.p.params, { id: 200, value: true });
-      app.onMessage('neo-1/homey/rpc', Buffer.from(JSON.stringify({ id: req.p.id, src: 'neo-1', result: null })));
+      app.onMessage(`${app._rpcSrc}/rpc`, Buffer.from(JSON.stringify({ id: req.p.id, src: 'neo-1', result: null })));
       await pending;
       assert.strictEqual(device.getCapabilityValue('onoff'), true);
       assert.strictEqual(homey.cards.valve_turned_on.fired.length, 1);
@@ -265,7 +265,7 @@ async function makeSetup(settings, appOpts = {}) {
       const pending = device.triggerCapabilityListener('onoff', false);
       await sleep(10);
       const req = app.published.filter(x => x.p.method === 'Boolean.Set').pop();
-      app.onMessage('neo-1/homey/rpc', Buffer.from(JSON.stringify({ id: req.p.id, error: { code: -103, message: 'Invalid argument' } })));
+      app.onMessage(`${app._rpcSrc}/rpc`, Buffer.from(JSON.stringify({ id: req.p.id, error: { code: -103, message: 'Invalid argument' } })));
       await assert.rejects(pending, /Invalid argument/);
       assert.strictEqual(device.getCapabilityValue('onoff'), true);
     });
@@ -283,16 +283,15 @@ async function makeSetup(settings, appOpts = {}) {
     });
     await test('deleting the device unsubscribes', async () => {
       await device.onDeleted();
-      assert.deepStrictEqual(app.mqttClient.subs, []);
+      assert.deepStrictEqual(app.mqttClient.subs, [`${app._rpcSrc}/rpc`]);
     });
     homey.clearAll();
   }
 
   console.log('pairing');
   {
-    const homey = makeHomey();
-    const driver = new NeoDriver(); driver.homey = homey; driver.log = () => {};
-    await driver.onInit();
+    const { homey, app, driver } = await makeSetup({ device_ip: '', mqtt_prefix: 'other-valve' }, { connected: true });
+    driver.log = () => {};
     const handlers = {};
     await driver.onPair({ setHandler: (n, fn) => (handlers[n] = fn) });
     await test('connect + list_devices', async () => {
@@ -304,8 +303,29 @@ async function makeSetup(settings, appOpts = {}) {
       assert.deepStrictEqual(list[0].settings, { device_ip: host, mqtt_prefix: 'neowatervalve-b08184e1b0ac' });
     });
     await test('connect to unreachable host fails with a message', async () => {
-      await assert.rejects(handlers.connect({ address: '127.0.0.1:1' }), /Could not connect/);
+      await assert.rejects(handlers.connect({ address: '127.0.0.1:1' }), /Could not connect.*MQTT topic prefix instead/);
     });
+    await test('connect with MQTT prefix only (no web interface)', async () => {
+      const pending = handlers.connect({ prefix: ' neowatervalve-c0ffee/# ' });
+      await sleep(10);
+      const req = app.published.filter(x => x.p.method === 'Shelly.GetDeviceInfo').pop();
+      assert.strictEqual(req.t, 'neowatervalve-c0ffee/rpc');
+      app.onMessage(`${app._rpcSrc}/rpc`, Buffer.from(JSON.stringify({ id: req.p.id, result: { id: 'neowatervalve-c0ffee', mac: 'C0FFEE', model: 'S3XT-0S' } })));
+      const info = await pending;
+      assert.strictEqual(info.model, 'S3XT-0S');
+      const list = await handlers.list_devices();
+      assert.deepStrictEqual(list[0].data, { id: 'C0FFEE' });
+      assert.deepStrictEqual(list[0].settings, { device_ip: '', mqtt_prefix: 'neowatervalve-c0ffee' });
+    });
+    await test('MQTT pairing without broker gives a clear error', async () => {
+      app.mqttClient.connected = false;
+      await assert.rejects(handlers.connect({ prefix: 'neowatervalve-c0ffee' }), /not connected to an MQTT broker/);
+      app.mqttClient.connected = true;
+    });
+    await test('MQTT pairing with wrong prefix times out with a message', async () => {
+      await assert.rejects(handlers.connect({ prefix: 'nobody-here' }), /did not answer on "nobody-here"/);
+    });
+    homey.clearAll();
   }
 
   server.close();

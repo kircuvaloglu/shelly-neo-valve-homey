@@ -1,7 +1,7 @@
 'use strict';
 
 const Homey = require('homey');
-const { normalizeHost, httpRpc } = require('../../lib/shelly');
+const { normalizeHost, normalizePrefix, httpRpc } = require('../../lib/shelly');
 
 class NeoValveDriver extends Homey.Driver {
 
@@ -80,39 +80,77 @@ class NeoValveDriver extends Homey.Driver {
   async onPair(session) {
     let found = null;
 
-    session.setHandler('connect', async ({ address }) => {
-      const host = normalizeHost(address);
-      if (!host) throw new Error('Enter the IP address of the valve');
-
-      const info = await httpRpc(host, 'Shelly.GetDeviceInfo');
-      if (!info || !info.id) throw new Error(`${host} is not a Shelly Gen2+ device`);
-
-      let mqttPrefix = info.id;
-      let mqttEnabled = false;
-      try {
-        const mqtt = await httpRpc(host, 'Mqtt.GetConfig');
-        if (mqtt) {
-          mqttEnabled = mqtt.enable === true;
-          if (mqtt.topic_prefix) mqttPrefix = mqtt.topic_prefix;
-        }
-      } catch (err) {
-        this.log('Could not read MQTT config:', err.message);
-      }
-
-      found = {
-        name: info.name || 'Neo Smart Valve',
-        data: { id: info.mac || info.id },
-        settings: { device_ip: host, mqtt_prefix: mqttPrefix },
-      };
-
+    session.setHandler('connect', async ({ address, prefix }) => {
+      found = prefix !== undefined
+        ? await this._connectMqtt(prefix)
+        : await this._connectHttp(address);
       return {
-        name: found.name, id: info.id, model: info.model, mqttEnabled,
+        name: found.name, id: found.info.id, model: found.info.model, mqttEnabled: found.mqttEnabled,
       };
     });
 
-    session.setHandler('list_devices', async () => (found ? [found] : []));
+    session.setHandler('list_devices', async () => (found ? [{
+      name: found.name,
+      data: { id: found.info.mac || found.info.id },
+      settings: found.settings,
+    }] : []));
   }
 
+  async _connectHttp(address) {
+    const host = normalizeHost(address);
+    if (!host) throw new Error('Enter the IP address of the valve');
+
+    let info;
+    try {
+      info = await httpRpc(host, 'Shelly.GetDeviceInfo');
+    } catch (err) {
+      throw new Error(`${err.message}. If the valve's web interface is not reachable, add it with its MQTT topic prefix instead.`);
+    }
+    if (!info || !info.id) throw new Error(`${host} is not a Shelly Gen2+ device`);
+
+    let mqttPrefix = info.id;
+    let mqttEnabled = false;
+    try {
+      const mqtt = await httpRpc(host, 'Mqtt.GetConfig');
+      if (mqtt) {
+        mqttEnabled = mqtt.enable === true;
+        if (mqtt.topic_prefix) mqttPrefix = mqtt.topic_prefix;
+      }
+    } catch (err) {
+      this.log('Could not read MQTT config:', err.message);
+    }
+
+    return {
+      info,
+      name: info.name || 'Neo Smart Valve',
+      mqttEnabled,
+      settings: { device_ip: host, mqtt_prefix: mqttPrefix },
+    };
+  }
+
+  // For valves without a reachable web interface: talk to the valve through the broker.
+  async _connectMqtt(input) {
+    const prefix = normalizePrefix(input);
+    if (!prefix) throw new Error('Enter the MQTT topic prefix of the valve');
+    if (!this.homey.app.isMqttConnected()) {
+      throw new Error('Homey is not connected to an MQTT broker. Set up the broker in the app settings first.');
+    }
+
+    let info;
+    try {
+      info = await this.homey.app.mqttRpc(prefix, 'Shelly.GetDeviceInfo');
+    } catch (err) {
+      throw new Error(`The valve did not answer on "${prefix}" (${err.message}). Check the topic prefix and that the valve uses the same broker.`);
+    }
+    if (!info || !info.id) throw new Error(`No Shelly device answered on "${prefix}"`);
+
+    return {
+      info,
+      name: info.name || 'Neo Smart Valve',
+      mqttEnabled: true,
+      settings: { device_ip: '', mqtt_prefix: prefix },
+    };
+  }
 }
 
 module.exports = NeoValveDriver;

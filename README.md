@@ -17,6 +17,10 @@ Homey app for the Shelly-powered Neo Smart Water Valve (NAS-WV02W). Everything r
 
 The valve can now be opened and closed, and its sensors are read once a minute over HTTP.
 
+### Valves without a reachable web interface
+
+Some units do not answer on port 80. For those, set up MQTT from the Shelly app first (see below), then choose "Add with MQTT topic prefix" when adding the device and enter the valve's topic prefix. Control and sensor updates then go through the MQTT broker.
+
 ### Optional: real-time updates over MQTT
 
 For instant sensor updates and triggers, let the valve publish to an MQTT broker:

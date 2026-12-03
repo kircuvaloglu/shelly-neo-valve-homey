@@ -4,6 +4,7 @@ const Homey = require('homey');
 const mqtt = require('mqtt');
 
 const DEFAULT_PORT = 1883;
+const MQTT_RPC_TIMEOUT = 5000;
 
 // Accepts "host", "host:port", "mqtt://host:port", "[ipv6]:port" and bare IPv6
 function parseBroker(hostSetting, portSetting) {
@@ -33,6 +34,7 @@ class NeoSmartValveApp extends Homey.App {
     this.mqttClient = null;
     this.messageCount = 0;
     this._subscriptions = new Set();
+    this._initRpc();
 
     this.homey.settings.on('set', key => {
       if (!key.startsWith('mqtt_')) return;
@@ -46,6 +48,14 @@ class NeoSmartValveApp extends Homey.App {
 
   async onUninit() {
     this._disconnect();
+  }
+
+  _initRpc() {
+    if (this._pendingRpc) return;
+    this._pendingRpc = new Map();
+    this._rpcId = Math.floor(Math.random() * 1e6);
+    // Valves publish RPC replies to <src>/rpc
+    this._rpcSrc = `homey-neovalve-${Math.random().toString(16).substring(2, 8)}`;
   }
 
   updateStatus(status) {
@@ -138,7 +148,8 @@ class NeoSmartValveApp extends Homey.App {
     const client = this.mqttClient;
     if (!client || !client.connected) return;
 
-    const wanted = new Set();
+    this._initRpc();
+    const wanted = new Set([`${this._rpcSrc}/rpc`]);
     for (const device of this._getDevices(exclude)) {
       const prefix = device.getMqttPrefix();
       if (prefix) wanted.add(`${prefix}/#`);
@@ -177,6 +188,51 @@ class NeoSmartValveApp extends Homey.App {
     });
   }
 
+  isMqttConnected() {
+    return Boolean(this.mqttClient && this.mqttClient.connected);
+  }
+
+  // Shelly RPC call over MQTT: request on <prefix>/rpc, reply on <src>/rpc
+  mqttRpc(prefix, method, params = {}) {
+    this._initRpc();
+    if (!prefix) return Promise.reject(new Error('No MQTT topic prefix'));
+    const id = ++this._rpcId;
+
+    return new Promise((resolve, reject) => {
+      const timer = this.homey.setTimeout(() => {
+        this._pendingRpc.delete(id);
+        reject(new Error(`no response to ${method} within ${MQTT_RPC_TIMEOUT / 1000}s`));
+      }, MQTT_RPC_TIMEOUT);
+      this._pendingRpc.set(id, { resolve, reject, timer });
+
+      this.publishMqtt(`${prefix}/rpc`, JSON.stringify({
+        id, src: this._rpcSrc, method, params,
+      })).catch(err => {
+        this.homey.clearTimeout(timer);
+        this._pendingRpc.delete(id);
+        reject(err);
+      });
+    });
+  }
+
+  _onRpcReply(raw) {
+    let reply;
+    try {
+      reply = JSON.parse(raw);
+    } catch (err) {
+      return;
+    }
+    const pending = reply && this._pendingRpc.get(reply.id);
+    if (!pending) return;
+    this.homey.clearTimeout(pending.timer);
+    this._pendingRpc.delete(reply.id);
+    if (reply.error) {
+      pending.reject(new Error(reply.error.message || JSON.stringify(reply.error)));
+    } else {
+      pending.resolve(reply.result === undefined ? null : reply.result);
+    }
+  }
+
   onMessage(topic, message) {
     const raw = message.toString();
     this.messageCount++;
@@ -184,6 +240,11 @@ class NeoSmartValveApp extends Homey.App {
     Promise.resolve()
       .then(() => this.homey.api.realtime('mqtt_log', { topic, payload: raw, count: this.messageCount }))
       .catch(() => {});
+
+    if (topic === `${this._rpcSrc}/rpc`) {
+      this._onRpcReply(raw);
+      return;
+    }
 
     for (const device of this._getDevices()) {
       const prefix = device.getMqttPrefix();

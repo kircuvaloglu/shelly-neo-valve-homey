@@ -4,6 +4,8 @@ Open and close the valve from Homey or from Flows, and follow its sensors: curre
 
 Setup: add the valve in Homey (Devices > Add Device) and enter its IP address. The valve is then controlled over HTTP and its sensors are read once a minute.
 
+If the valve's web interface is not reachable, set up MQTT from the Shelly app and add the valve with its MQTT topic prefix instead.
+
 For real-time updates, enable MQTT on the valve (in its web interface) and point it to an MQTT broker, for example the MQTT Server app on your Homey. Then enter the same broker in this app's settings.
 
 Flow cards

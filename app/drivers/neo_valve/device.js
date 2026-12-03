@@ -7,15 +7,12 @@ const {
 
 const POLL_INTERVAL = 60 * 1000;
 const CONFIRM_DELAY = 3000; // re-read the valve state after a command
-const MQTT_RPC_TIMEOUT = 5000;
 const MAX_FAILED_POLLS = 3; // mark unavailable after this many failed polls in a row
 const REQUIRED_CAPABILITIES = ['onoff', 'measure_temperature', 'measure_pressure', 'meter_water', 'measure_water'];
 
 class NeoValveDevice extends Homey.Device {
 
   async onInit() {
-    this._pendingRpc = new Map();
-    this._rpcId = Math.floor(Math.random() * 1e6);
     this._failedPolls = 0;
 
     for (const cap of REQUIRED_CAPABILITIES) {
@@ -53,11 +50,6 @@ class NeoValveDevice extends Homey.Device {
     if (this._confirmTimer) this.homey.clearTimeout(this._confirmTimer);
     this._pollTimer = null;
     this._confirmTimer = null;
-    for (const [id, pending] of this._pendingRpc) {
-      this.homey.clearTimeout(pending.timer);
-      pending.reject(new Error('Device removed'));
-      this._pendingRpc.delete(id);
-    }
   }
 
   // v0.0.1 stored a status topic ("shelly/valve/status") instead of the topic prefix.
@@ -148,26 +140,7 @@ class NeoValveDevice extends Homey.Device {
   }
 
   _mqttRpc(method, params) {
-    const prefix = this.getMqttPrefix();
-    const id = ++this._rpcId;
-    // The reply arrives on <src>/rpc
-    const src = `${prefix}/homey`;
-
-    return new Promise((resolve, reject) => {
-      const timer = this.homey.setTimeout(() => {
-        this._pendingRpc.delete(id);
-        reject(new Error(`no response to ${method} within ${MQTT_RPC_TIMEOUT / 1000}s`));
-      }, MQTT_RPC_TIMEOUT);
-      this._pendingRpc.set(id, { resolve, reject, timer });
-
-      this.homey.app.publishMqtt(`${prefix}/rpc`, JSON.stringify({
-        id, src, method, params,
-      })).catch(err => {
-        this.homey.clearTimeout(timer);
-        this._pendingRpc.delete(id);
-        reject(err);
-      });
-    });
+    return this.homey.app.mqttRpc(this.getMqttPrefix(), method, params);
   }
 
   onMqttMessage(topic, raw) {
@@ -190,20 +163,6 @@ class NeoValveDevice extends Homey.Device {
       return;
     }
     if (!payload || typeof payload !== 'object') return;
-
-    // Reply to our own RPC call
-    if (subTopic === 'homey/rpc') {
-      const pending = this._pendingRpc.get(payload.id);
-      if (!pending) return;
-      this.homey.clearTimeout(pending.timer);
-      this._pendingRpc.delete(payload.id);
-      if (payload.error) {
-        pending.reject(new Error(payload.error.message || JSON.stringify(payload.error)));
-      } else {
-        pending.resolve(payload.result === undefined ? null : payload.result);
-      }
-      return;
-    }
 
     if (subTopic === 'events/rpc') {
       if ((payload.method === 'NotifyStatus' || payload.method === 'NotifyFullStatus') && payload.params) {
