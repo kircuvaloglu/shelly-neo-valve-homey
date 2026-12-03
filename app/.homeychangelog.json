@@ -7,5 +7,8 @@
   },
   "1.0.1": {
     "en": "Valves without a reachable web interface can now be added with their MQTT topic prefix. Control and sensor updates then go through the MQTT broker."
+  },
+  "1.0.2": {
+    "en": "Added a link to the Homey Community topic for questions and feedback."
   }
 }

@@ -12,3 +12,5 @@ Flow cards
 When: the valve was opened or closed; water started or stopped flowing; water pressure or temperature rose above a threshold.
 And: the valve is open or closed; water is or is not flowing; pressure or temperature is above or below a threshold.
 Then: open the valve; close the valve.
+
+Questions and feedback: https://community.homey.app/t/155018

@@ -2,6 +2,8 @@
 
 Homey app for the Shelly-powered Neo Smart Water Valve (NAS-WV02W). Everything runs on your local network.
 
+Questions and feedback: [Homey Community topic](https://community.homey.app/t/155018).
+
 ## Features
 
 * Open and close the valve from Homey or from Flows (local HTTP, no cloud).

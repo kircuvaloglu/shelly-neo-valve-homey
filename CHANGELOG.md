@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.0.2
+- Added a link to the Homey Community topic.
+
 ## v1.0.1
 - Valves without a reachable web interface can be added with only their MQTT topic prefix. Control and sensor updates then go through the MQTT broker.
 
