@@ -1,0 +1,345 @@
+{
+  "id": "com.shelly.neo.smartvalve",
+  "sdk": 3,
+  "version": "1.0.0",
+  "compatibility": ">=12.0.0",
+  "brandColor": "#3C48F5",
+  "images": {
+    "large": "/assets/images/large.jpg",
+    "small": "/assets/images/small.jpg"
+  },
+  "name": {
+    "en": "Shelly Neo Smart Water Valve"
+  },
+  "description": {
+    "en": "Control and monitor your Shelly-powered Neo Smart Water Valve (NAS-WV02W)"
+  },
+  "category": [
+    "appliances",
+    "climate"
+  ],
+  "permissions": [],
+  "author": {
+    "name": "Guray Kircuvaloglu"
+  },
+  "source": "https://github.com/kircuvaloglu/shelly-neo-valve-homey",
+  "homepage": "https://github.com/kircuvaloglu/shelly-neo-valve-homey",
+  "support": "https://github.com/kircuvaloglu/shelly-neo-valve-homey/issues",
+  "bugs": {
+    "url": "https://github.com/kircuvaloglu/shelly-neo-valve-homey/issues"
+  },
+  "platforms": [
+    "local"
+  ],
+  "flow": {
+    "triggers": [
+      {
+        "id": "valve_turned_on",
+        "title": {
+          "en": "Valve was opened"
+        },
+        "args": [
+          {
+            "name": "device",
+            "type": "device",
+            "filter": "driver_id=neo_valve"
+          }
+        ]
+      },
+      {
+        "id": "valve_turned_off",
+        "title": {
+          "en": "Valve was closed"
+        },
+        "args": [
+          {
+            "name": "device",
+            "type": "device",
+            "filter": "driver_id=neo_valve"
+          }
+        ]
+      },
+      {
+        "id": "water_flowing",
+        "title": {
+          "en": "Water started flowing"
+        },
+        "args": [
+          {
+            "name": "device",
+            "type": "device",
+            "filter": "driver_id=neo_valve"
+          }
+        ],
+        "tokens": [
+          {
+            "name": "flow_rate",
+            "type": "number",
+            "title": {
+              "en": "Flow rate (L/min)"
+            },
+            "example": 4.5
+          }
+        ]
+      },
+      {
+        "id": "water_stopped",
+        "title": {
+          "en": "Water stopped flowing"
+        },
+        "args": [
+          {
+            "name": "device",
+            "type": "device",
+            "filter": "driver_id=neo_valve"
+          }
+        ]
+      },
+      {
+        "id": "high_pressure",
+        "title": {
+          "en": "Water pressure exceeded threshold"
+        },
+        "titleFormatted": {
+          "en": "Water pressure exceeded [[pressure]] mbar"
+        },
+        "args": [
+          {
+            "name": "device",
+            "type": "device",
+            "filter": "driver_id=neo_valve"
+          },
+          {
+            "name": "pressure",
+            "type": "number",
+            "placeholder": {
+              "en": "mbar (e.g. 7000)"
+            }
+          }
+        ],
+        "tokens": [
+          {
+            "name": "current_pressure",
+            "type": "number",
+            "title": {
+              "en": "Pressure (mbar)"
+            },
+            "example": 6500
+          }
+        ],
+        "hint": {
+          "en": "Fires once when the pressure rises above the threshold."
+        }
+      },
+      {
+        "id": "high_temperature",
+        "title": {
+          "en": "Water temperature exceeded threshold"
+        },
+        "titleFormatted": {
+          "en": "Water temperature exceeded [[temperature]] °C"
+        },
+        "args": [
+          {
+            "name": "device",
+            "type": "device",
+            "filter": "driver_id=neo_valve"
+          },
+          {
+            "name": "temperature",
+            "type": "number",
+            "placeholder": {
+              "en": "°C (e.g. 30)"
+            }
+          }
+        ],
+        "tokens": [
+          {
+            "name": "current_temperature",
+            "type": "number",
+            "title": {
+              "en": "Temperature (°C)"
+            },
+            "example": 32
+          }
+        ],
+        "hint": {
+          "en": "Fires once when the temperature rises above the threshold."
+        }
+      }
+    ],
+    "conditions": [
+      {
+        "id": "valve_is_open",
+        "title": {
+          "en": "Valve is !{{open|closed}}"
+        },
+        "args": [
+          {
+            "name": "device",
+            "type": "device",
+            "filter": "driver_id=neo_valve"
+          }
+        ]
+      },
+      {
+        "id": "water_is_flowing",
+        "title": {
+          "en": "Water !{{is|is not}} flowing"
+        },
+        "args": [
+          {
+            "name": "device",
+            "type": "device",
+            "filter": "driver_id=neo_valve"
+          }
+        ]
+      },
+      {
+        "id": "pressure_above",
+        "title": {
+          "en": "Water pressure is !{{above|below}} threshold"
+        },
+        "titleFormatted": {
+          "en": "Water pressure is !{{above|below}} [[pressure]] mbar"
+        },
+        "args": [
+          {
+            "name": "device",
+            "type": "device",
+            "filter": "driver_id=neo_valve"
+          },
+          {
+            "name": "pressure",
+            "type": "number",
+            "placeholder": {
+              "en": "mbar"
+            }
+          }
+        ]
+      },
+      {
+        "id": "temperature_above",
+        "title": {
+          "en": "Water temperature is !{{above|below}} threshold"
+        },
+        "titleFormatted": {
+          "en": "Water temperature is !{{above|below}} [[temperature]] °C"
+        },
+        "args": [
+          {
+            "name": "device",
+            "type": "device",
+            "filter": "driver_id=neo_valve"
+          },
+          {
+            "name": "temperature",
+            "type": "number",
+            "placeholder": {
+              "en": "°C"
+            }
+          }
+        ]
+      }
+    ],
+    "actions": [
+      {
+        "id": "open_valve",
+        "title": {
+          "en": "Open the valve"
+        },
+        "args": [
+          {
+            "name": "device",
+            "type": "device",
+            "filter": "driver_id=neo_valve"
+          }
+        ]
+      },
+      {
+        "id": "close_valve",
+        "title": {
+          "en": "Close the valve"
+        },
+        "args": [
+          {
+            "name": "device",
+            "type": "device",
+            "filter": "driver_id=neo_valve"
+          }
+        ]
+      }
+    ]
+  },
+  "drivers": [
+    {
+      "id": "neo_valve",
+      "name": {
+        "en": "Shelly Neo Smart Water Valve"
+      },
+      "images": {
+        "large": "/drivers/neo_valve/assets/images/large.jpg",
+        "small": "/drivers/neo_valve/assets/images/small.jpg"
+      },
+      "class": "watervalve",
+      "capabilities": [
+        "onoff",
+        "measure_temperature",
+        "measure_pressure",
+        "meter_water",
+        "measure_water"
+      ],
+      "energy": {
+        "cumulative": true
+      },
+      "pair": [
+        {
+          "id": "enter_ip"
+        },
+        {
+          "id": "list_devices",
+          "template": "list_devices",
+          "navigation": {
+            "prev": "enter_ip",
+            "next": "add_devices"
+          }
+        },
+        {
+          "id": "add_devices",
+          "template": "add_devices"
+        }
+      ],
+      "settings": [
+        {
+          "id": "device_ip",
+          "type": "text",
+          "label": {
+            "en": "IP address"
+          },
+          "hint": {
+            "en": "Local IP address of the valve (e.g. 192.168.1.100). Used to control the valve and read its sensors over HTTP."
+          },
+          "value": ""
+        },
+        {
+          "id": "mqtt_prefix",
+          "type": "text",
+          "label": {
+            "en": "MQTT topic prefix"
+          },
+          "hint": {
+            "en": "The topic prefix set in the valve's MQTT settings (by default its device ID, e.g. neowatervalve-aabbccddeeff). Leave empty to use HTTP only."
+          },
+          "value": ""
+        }
+      ],
+      "capabilitiesOptions": {
+        "onoff": {
+          "title": {
+            "en": "Valve open"
+          }
+        }
+      }
+    }
+  ]
+}

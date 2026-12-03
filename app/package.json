@@ -1,0 +1,9 @@
+{
+  "name": "com.shelly.neo.smartvalve",
+  "version": "1.0.0",
+  "description": "Shelly Neo Smart Water Valve Homey App",
+  "main": "app.js",
+  "dependencies": {
+    "mqtt": "^5.3.5"
+  }
+}

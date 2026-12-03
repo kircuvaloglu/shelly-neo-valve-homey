@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <script type="text/javascript" src="/homey.js" data-origin="settings"></script>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; margin: 0; padding: 20px; background-color: #f8f8f8; color: #333; }
+    h2 { text-align: center; color: #555; margin-bottom: 20px; font-weight: 500; }
+    
+    .status-card { background: white; border-radius: 12px; padding: 20px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); margin-bottom: 20px; display: flex; justify-content: space-between; align-items: center; border-left: 6px solid #4caf50; }
+    .status-card.offline { border-left-color: #f44336; }
+    .status-card.error { border-left-color: #ff9800; }
+    .status-left h4 { margin: 0; font-size: 12px; color: #888; text-transform: uppercase; letter-spacing: 1px; }
+    .status-left h3 { margin: 5px 0 0 0; font-size: 20px; color: #4caf50; }
+    .status-card.offline .status-left h3 { color: #f44336; }
+    .status-card.error .status-left h3 { color: #ff9800; }
+    .status-right { text-align: right; color: #666; font-size: 14px; }
+    
+    .card { background: white; border-radius: 12px; padding: 20px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); margin-bottom: 20px; }
+    .card-title { font-size: 12px; color: #888; text-transform: uppercase; letter-spacing: 1px; margin-top: 0; margin-bottom: 15px; border-bottom: 1px solid #eee; padding-bottom: 10px; }
+    
+    .card-hint { font-size: 13px; color: #888; margin: 0 0 15px 0; }
+    .field-row { display: flex; gap: 15px; margin-bottom: 15px; }
+    .field { flex: 1; }
+    label { display: block; font-size: 12px; color: #666; text-transform: uppercase; margin-bottom: 5px; }
+    input[type="text"], input[type="number"], input[type="password"] {
+      width: 100%; padding: 12px; box-sizing: border-box; border: 1px solid #ddd; border-radius: 8px; font-size: 16px; background-color: #fafafa;
+    }
+    input:focus { outline: none; border-color: #4A90E2; background-color: #fff; }
+    
+    .btn-save { width: 100%; background-color: #4A90E2; color: white; border: none; padding: 15px; border-radius: 8px; font-size: 16px; font-weight: bold; cursor: pointer; box-shadow: 0 4px 10px rgba(74, 144, 226, 0.3); transition: background 0.3s; margin-bottom: 20px; }
+    .btn-save:hover { background-color: #357abd; }
+    
+    .log-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+    .log-header label { margin: 0; display: flex; align-items: center; gap: 8px; font-weight: bold; font-size: 13px; color: #333; cursor: pointer; }
+    .log-actions button { background: white; border: 1px solid #ddd; padding: 6px 12px; border-radius: 6px; cursor: pointer; font-size: 12px; }
+    
+    .log-window { background-color: #1e1e1e; color: #d4d4d4; border-radius: 8px; padding: 15px; font-family: monospace; font-size: 12px; height: 300px; overflow-y: auto; white-space: pre-wrap; word-wrap: break-word; }
+    .log-entry { border-bottom: 1px solid #333; padding-bottom: 10px; margin-bottom: 10px; }
+    .log-time { color: #4caf50; }
+    .log-type { color: #c586c0; font-weight: bold; }
+    #log-placeholder { color: #888; text-align: center; margin-top: 50px; }
+    
+  </style>
+</head>
+<body>
+  <h2>Neo Smart Valve Config</h2>
+  
+  <div class="status-card" id="status-card">
+    <div class="status-left">
+      <h4>Connection Status</h4>
+      <h3 id="status-text">Checking...</h3>
+    </div>
+    <div class="status-right">
+      <div id="status-time">Last Seen: -</div>
+      <div id="status-messages">Messages: 0</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">Broker Settings</div>
+    <p class="card-hint">Optional. Without a broker the valve is controlled over HTTP and its sensors are read once a minute. With a broker you get real-time updates.</p>
+    <div class="field" style="margin-bottom: 15px;">
+      <label for="mqtt_host">Host</label>
+      <input type="text" id="mqtt_host" placeholder="192.168.3.10" />
+    </div>
+    <div class="field-row">
+      <div class="field">
+        <label for="mqtt_port">Port</label>
+        <input type="number" id="mqtt_port" value="1883" />
+      </div>
+      <div class="field">
+        <label for="mqtt_user">Username (Optional)</label>
+        <input type="text" id="mqtt_user" />
+      </div>
+    </div>
+    <div class="field">
+      <label for="mqtt_pass">Password (Optional)</label>
+      <input type="password" id="mqtt_pass" />
+    </div>
+  </div>
+  
+  <button class="btn-save" onclick="save()">Save Configuration</button>
+
+  <div class="log-container">
+    <div class="log-header">
+      <label><input type="checkbox" id="enable_log" checked> ENABLE DEBUG LOG</label>
+      <div class="log-actions">
+        <button onclick="clearLog()">Clear</button>
+      </div>
+    </div>
+    <div class="log-window" id="log-window">
+      <div id="log-placeholder">Waiting for messages...</div>
+    </div>
+  </div>
+
+  <script type="text/javascript">
+    let homey = null;
+
+    function updateStatusUI(status) {
+      const card = document.getElementById('status-card');
+      const text = document.getElementById('status-text');
+
+      text.textContent = status || 'Checking...';
+      card.className = 'status-card';
+
+      if (status === 'Connected') {
+        // green by default
+      } else if (status && (status.includes('Error') || status === 'Missing Configuration')) {
+        card.classList.add('error');
+      } else {
+        card.classList.add('offline');
+      }
+    }
+
+    function el(tag, className, text) {
+      const node = document.createElement(tag);
+      if (className) node.className = className;
+      if (text !== undefined) node.textContent = text;
+      return node;
+    }
+
+    function addLogEntry(data) {
+      const logWindow = document.getElementById('log-window');
+      const placeholder = document.getElementById('log-placeholder');
+      if (placeholder) placeholder.remove();
+
+      const now = new Date();
+      const timeStr = [now.getHours(), now.getMinutes(), now.getSeconds()]
+        .map(n => String(n).padStart(2, '0')).join(':');
+
+      let prettyPayload = String(data.payload);
+      try {
+        prettyPayload = JSON.stringify(JSON.parse(data.payload), null, 2);
+      } catch (e) {}
+
+      // Built with textContent only: MQTT payloads must never be rendered as HTML.
+      const entry = el('div', 'log-entry');
+      entry.appendChild(el('span', 'log-time', '[' + timeStr + ']'));
+      entry.appendChild(document.createTextNode(' '));
+      entry.appendChild(el('span', 'log-type', '[DATA]'));
+      entry.appendChild(document.createTextNode(' Received message on '));
+      entry.appendChild(el('b', null, String(data.topic)));
+      entry.appendChild(document.createTextNode('\n' + prettyPayload));
+
+      logWindow.prepend(entry);
+      while (logWindow.children.length > 50) {
+        logWindow.removeChild(logWindow.lastChild);
+      }
+    }
+
+    function onHomeyReady(Homey) {
+      homey = Homey;
+
+      ['mqtt_host', 'mqtt_port', 'mqtt_user', 'mqtt_pass'].forEach(function(key) {
+        Homey.get(key, function(err, value) {
+          if (!err && value !== null && value !== undefined && value !== '') {
+            document.getElementById(key).value = value;
+          }
+        });
+      });
+
+      Homey.get('last_mqtt_status', function(err, status) {
+        if (!err && status) updateStatusUI(status);
+      });
+
+      Homey.on('mqtt_status', updateStatusUI);
+
+      Homey.on('mqtt_log', function(data) {
+        document.getElementById('status-time').textContent = 'Last Seen: ' + new Date().toLocaleTimeString();
+        if (data.count) {
+          document.getElementById('status-messages').textContent = 'Messages: ' + data.count;
+        }
+        if (document.getElementById('enable_log').checked) addLogEntry(data);
+      });
+
+      Homey.ready();
+    }
+
+    function setSetting(key, value) {
+      return new Promise(function(resolve, reject) {
+        homey.set(key, value, function(err) { err ? reject(err) : resolve(); });
+      });
+    }
+
+    async function save() {
+      const hostInput = document.getElementById('mqtt_host');
+      const portInput = document.getElementById('mqtt_port');
+      let host = hostInput.value.trim().replace(/^mqtts?:\/\//i, '');
+      let port = parseInt(portInput.value, 10);
+
+      // "192.168.1.10:1884" -> host + port (IPv6 addresses contain several colons and are left alone)
+      const parts = host.split(':');
+      if (parts.length === 2) {
+        host = parts[0];
+        if (parts[1]) port = parseInt(parts[1], 10);
+      }
+      if (!Number.isInteger(port) || port < 1 || port > 65535) port = 1883;
+      hostInput.value = host;
+      portInput.value = port;
+
+      const btn = document.querySelector('.btn-save');
+      try {
+        await setSetting('mqtt_host', host);
+        await setSetting('mqtt_port', port);
+        await setSetting('mqtt_user', document.getElementById('mqtt_user').value.trim());
+        await setSetting('mqtt_pass', document.getElementById('mqtt_pass').value);
+        btn.textContent = 'Saved!';
+        btn.style.backgroundColor = '#4caf50';
+      } catch (err) {
+        btn.textContent = 'Save failed: ' + (err.message || err);
+        btn.style.backgroundColor = '#f44336';
+      }
+      setTimeout(function() {
+        btn.textContent = 'Save Configuration';
+        btn.style.backgroundColor = '';
+      }, 2500);
+    }
+
+    function clearLog() {
+      const logWindow = document.getElementById('log-window');
+      logWindow.textContent = '';
+      logWindow.appendChild(el('div', null, 'Waiting for messages...')).id = 'log-placeholder';
+    }
+  </script>
+</body>
+</html>

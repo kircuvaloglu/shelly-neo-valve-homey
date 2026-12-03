@@ -1,0 +1,44 @@
+<header class="homey-header">
+  <h1 class="homey-title">Connect to your valve</h1>
+  <p class="homey-subtitle">Enter the local IP address of the Neo Smart Water Valve. You can find it in your router or in the Shelly app.</p>
+</header>
+
+<form id="connect-form" class="homey-form">
+  <div class="homey-form-group">
+    <label class="homey-form-label" for="address">IP address</label>
+    <input class="homey-form-input" id="address" type="text" placeholder="192.168.1.100" autocomplete="off" />
+  </div>
+  <p id="message" class="homey-form-hint"></p>
+  <button id="connect" type="submit" class="homey-button-primary-full">Connect</button>
+</form>
+
+<script type="text/javascript">
+  const form = document.getElementById('connect-form');
+  const input = document.getElementById('address');
+  const button = document.getElementById('connect');
+  const message = document.getElementById('message');
+
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    message.textContent = '';
+    button.classList.add('is-loading');
+    button.disabled = true;
+
+    try {
+      const info = await Homey.emit('connect', { address: input.value });
+      if (!info.mqttEnabled) {
+        await Homey.alert(
+          'MQTT is not enabled on this valve. Control will work over HTTP, but live updates arrive only once a minute. '
+          + 'Enable MQTT in the valve\'s web interface for real-time updates.',
+          'info'
+        );
+      }
+      Homey.showView('list_devices');
+    } catch (err) {
+      message.textContent = err.message || String(err);
+    } finally {
+      button.classList.remove('is-loading');
+      button.disabled = false;
+    }
+  });
+</script>

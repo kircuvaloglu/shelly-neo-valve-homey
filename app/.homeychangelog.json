@@ -1,0 +1,8 @@
+{
+  "0.0.1": {
+    "en": "First release."
+  },
+  "1.0.0": {
+    "en": "Pair the valve by IP address. Real-time MQTT updates now work for all sensors and the valve state. Opening or closing shows an error when the valve cannot be reached. Pressure and temperature triggers fire once when the threshold is crossed. The device shows as unavailable when the valve is offline."
+  }
+}
